@@ -47,6 +47,15 @@ void main() {
         rows.single.imageUri.toString(),
         'https://apibubbler.krackbot.com/api/assets/shirt.png',
       );
+      expect(
+        CatalogItem.parse({
+          'itemId': 'item-icon',
+          'name': 'Folded',
+          'icon': '/catalog-icons/folded-laundry.png',
+          'lines': const [],
+        }).imageUri.toString(),
+        'https://bubblerapp.tectangle.com/catalog-icons/folded-laundry.png',
+      );
     },
   );
   test('unknown branch never makes a catalogue request', () async {

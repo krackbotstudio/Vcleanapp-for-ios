@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "602761118780",
+    "project_id": "vcleanlaundry-8b8a9",
+    "storage_bucket": "vcleanlaundry-8b8a9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:602761118780:android:58f592a6af59aedbff2f39",
+        "android_client_info": {
+          "package_name": "com.vcleanlaundry"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC8QdMTV9KSifn4ZfiDhb82ZTzd7pFU1fQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

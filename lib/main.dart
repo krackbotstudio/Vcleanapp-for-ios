@@ -16,13 +16,16 @@ import 'service_sphere.dart';
 import 'account_data.dart';
 import 'account_widgets.dart';
 import 'addresses_screen.dart';
+import 'app_update.dart';
 import 'orders_screen.dart';
 import 'profile_screen.dart';
+import 'push_notifications.dart';
 import 'configure_url.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   configureAppUrl();
+  await PushNotifications.init();
   runApp(const VcleanApp());
 }
 
@@ -144,6 +147,9 @@ class _CustomerShellState extends State<CustomerShell> {
     accounts = widget.accountApi ?? AccountApi(CustomerApi(client));
     restoreSession();
     refreshBrand();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      AppUpdateChecker.checkForUpdates();
+    });
   }
 
   Future<void> loadAddresses() async {
@@ -217,6 +223,7 @@ class _CustomerShellState extends State<CustomerShell> {
         });
         loadAddresses();
         loadActiveOrders();
+        PushNotifications.bindSession(accounts, restored.token);
       }
     } on ApiException catch (e) {
       if ((e.status == 401 || e.status == 403) &&
@@ -256,6 +263,7 @@ class _CustomerShellState extends State<CustomerShell> {
     });
     loadAddresses();
     loadActiveOrders();
+    PushNotifications.bindSession(accounts, active.token);
     if (!stored) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -282,6 +290,7 @@ class _CustomerShellState extends State<CustomerShell> {
       return;
     }
     if (!mounted) return;
+    PushNotifications.clearSession();
     setState(() {
       session = null;
       login = true;
@@ -341,9 +350,8 @@ class _CustomerShellState extends State<CustomerShell> {
 
   Future<void> openBooking() async {
     if (pickupDate == null || pickupWindow == null) return;
-    if (!pickupDate!.isAfter(DateUtils.dateOnly(DateTime.now()))) {
+    if (!availablePickupWindows(pickupDate!).contains(pickupWindow)) {
       setState(() {
-        pickupDate = null;
         pickupWindow = null;
       });
       return;

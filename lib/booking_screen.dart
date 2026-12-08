@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'account_data.dart';
 import 'account_widgets.dart';
@@ -45,15 +44,18 @@ class BookingScreen extends StatefulWidget {
 class _BookingScreenState extends State<BookingScreen> {
   int step = 0;
   final address = TextEditingController(), postal = TextEditingController();
-  final form = GlobalKey<FormState>();
   final requestId = UniqueKey().toString();
   late DateTime day;
   String? branchId;
   String window = sampleWindows.first;
   bool submitted = false;
   bool loadingAddresses = false;
+  bool loadingBranches = false;
+  bool _autoOpenedAddressEditor = false;
   List<SavedAddress> savedAddresses = [];
+  List<Branch> servingBranches = [];
   String? selectedAddressId;
+  String? branchError;
   String? submitError;
 
   bool get scheduledFromHome =>
@@ -62,9 +64,9 @@ class _BookingScreenState extends State<BookingScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    day = widget.initialDate ?? DateTime(now.year, now.month, now.day + 1);
-    window = widget.initialWindow ?? sampleWindows.first;
+    day = widget.initialDate ?? firstBookablePickupDate();
+    final allowed = availablePickupWindows(day);
+    window = widget.initialWindow ?? (allowed.isNotEmpty ? allowed.first : sampleWindows.first);
 
     if (widget.initialAddress != null) {
       final init = widget.initialAddress!;
@@ -72,14 +74,10 @@ class _BookingScreenState extends State<BookingScreen> {
       address.text = init.text('addressLine');
       postal.text = init.text('pincode');
       if (scheduledFromHome) {
-        if (widget.branches.length == 1) {
-          branchId = widget.branches.first.id;
-          step = 4;
-        } else if (widget.branches.length > 1) {
-          step = 1;
-        } else {
-          step = 4;
-        }
+        step = 1;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _resolveServingBranches();
+        });
       }
     } else if (widget.branches.length == 1) {
       branchId = widget.branches.first.id;
@@ -88,6 +86,54 @@ class _BookingScreenState extends State<BookingScreen> {
     if (widget.session != null && widget.api != null) {
       loadAddresses();
     }
+  }
+
+  Future<void> _resolveServingBranches() async {
+    final code = postal.text.trim();
+    final api = widget.api;
+    if (api == null || code.isEmpty) {
+      if (!mounted) return;
+      final list = widget.branches;
+      setState(() {
+        servingBranches = list;
+        loadingBranches = false;
+        branchError = null;
+        if (list.length == 1) {
+          branchId = list.first.id;
+          step = scheduledFromHome ? 4 : 2;
+        }
+      });
+      return;
+    }
+    setState(() {
+      loadingBranches = true;
+      branchError = null;
+      servingBranches = [];
+      branchId = null;
+    });
+    try {
+      final list = await api.servingBranches(code);
+      if (!mounted) return;
+      setState(() {
+        servingBranches = list;
+        loadingBranches = false;
+        if (list.length == 1) {
+          branchId = list.first.id;
+          step = scheduledFromHome ? 4 : 2;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingBranches = false;
+        branchError = failureMessage(e);
+      });
+    }
+  }
+
+  void _enterBranchStep() {
+    setState(() => step = 1);
+    _resolveServingBranches();
   }
 
   Future<void> loadAddresses([String? preferredId]) async {
@@ -124,7 +170,31 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {
       // Ignore network failures for address list in booking screen
     } finally {
-      if (mounted) setState(() => loadingAddresses = false);
+      if (mounted) {
+        setState(() => loadingAddresses = false);
+        if (savedAddresses.isEmpty &&
+            !_autoOpenedAddressEditor &&
+            step == 0) {
+          _autoOpenedAddressEditor = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _openAddAddress();
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _openAddAddress() async {
+    final session = widget.session;
+    final api = widget.api;
+    if (session == null || api == null || !mounted) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AddressEditor(api: api, session: session),
+      ),
+    );
+    if (saved == true && mounted) {
+      await loadAddresses();
     }
   }
 
@@ -183,9 +253,7 @@ class _BookingScreenState extends State<BookingScreen> {
         OutlinedButton(
           onPressed: () => setState(
             () => step = step == 4 && scheduledFromHome
-                ? (widget.initialAddress != null
-                      ? (widget.branches.length > 1 ? 1 : 0)
-                      : 1)
+                ? (servingBranches.length > 1 ? 1 : 0)
                 : step - 1,
           ),
           child: const Text('Back'),
@@ -305,21 +373,9 @@ class _BookingScreenState extends State<BookingScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   key: const Key('booking-add-address'),
-                  onPressed: () async {
-                    if (widget.session != null && widget.api != null) {
-                      final saved = await Navigator.of(context).push<bool>(
-                        MaterialPageRoute(
-                          builder: (_) => AddressEditor(
-                            api: widget.api!,
-                            session: widget.session!,
-                          ),
-                        ),
-                      );
-                      if (saved == true && mounted) {
-                        await loadAddresses();
-                      }
-                    }
-                  },
+                  onPressed: widget.session != null && widget.api != null
+                      ? _openAddAddress
+                      : null,
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: const Text('Add address'),
                 ),
@@ -349,138 +405,122 @@ class _BookingScreenState extends State<BookingScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: () => setState(() => step = 1),
+            onPressed: _enterBranchStep,
             child: const Text('Continue'),
           ),
         ],
       );
     }
 
-    return Form(
-      key: form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageHeading(
-            'Pickup address',
-            'Enter your pickup and delivery address.',
+    if (loadingAddresses) {
+      return const SizedBox(
+        height: 160,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Pickup address',
+          'Add a pickup address to continue.',
+        ),
+        if (widget.session != null && widget.api != null)
+          FilledButton.icon(
+            key: const Key('booking-add-saved-address'),
+            onPressed: _openAddAddress,
+            icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+            label: const Text('Add address'),
           ),
-          if (widget.session != null && widget.api != null) ...[
-            OutlinedButton.icon(
-              key: const Key('booking-add-saved-address'),
-              onPressed: () async {
-                final saved = await Navigator.of(context).push<bool>(
-                  MaterialPageRoute(
-                    builder: (_) => AddressEditor(
-                      api: widget.api!,
-                      session: widget.session!,
-                    ),
-                  ),
-                );
-                if (saved == true && mounted) {
-                  await loadAddresses();
-                }
-              },
-              icon: const Icon(Icons.add_location_alt_outlined, size: 18),
-              label: const Text('Add & save a new address'),
-            ),
-            const SizedBox(height: 16),
-          ],
-          NeuField(
-            child: TextFormField(
-              key: const Key('address'),
-              controller: address,
-              minLines: 2,
-              maxLines: 3,
-              decoration: neuBareField.copyWith(
-                labelText: 'Address',
-                hintText: 'Flat, building, street and area',
-              ),
-              validator: (value) => (value ?? '').trim().length < 10
-                  ? 'Enter a complete pickup address.'
-                  : null,
-            ),
-          ),
-          const SizedBox(height: 16),
-          NeuField(
-            child: TextFormField(
-              key: const Key('postal'),
-              controller: postal,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              decoration: neuBareField.copyWith(labelText: 'Pincode'),
-              validator: (value) =>
-                  RegExp(r'^[1-9]\d{5}$').hasMatch((value ?? '').trim())
-                  ? null
-                  : 'Enter a valid six-digit postal code.',
-            ),
-          ),
-          const SizedBox(height: 22),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) setState(() => step = 1);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
-  Widget branchStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const PageHeading(
-        'Select branch',
-        'Select the Vclean branch serving your pickup.',
-      ),
-      if (widget.branches.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('Finding available branch for your location…'),
+  Widget branchStep() {
+    if (loadingBranches) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeading(
+            'Checking branch',
+            'Finding Vclean branches serving ${postal.text.trim()}…',
+          ),
+          const SizedBox(height: 24),
+          const Center(child: CircularProgressIndicator()),
+          const SizedBox(height: 24),
+        ],
+      );
+    }
+    if (branchError != null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const PageHeading(
+            'Select branch',
+            'Could not check branches for your pickup location.',
+          ),
+          AccountError(branchError!, _resolveServingBranches),
+        ],
+      );
+    }
+    if (servingBranches.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageHeading(
+            'Area not served',
+            'No Vclean branch currently serves pincode ${postal.text.trim()}.',
+          ),
+          FilledButton(
+            onPressed: () => setState(() => step = 0),
+            child: const Text('Choose another address'),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Select branch',
+          'Select the Vclean branch serving your pickup.',
         ),
-      ...widget.branches.map(
-        (branch) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NeuOption(
-            selected: branch.id == branchId,
-            padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-            onTap: () => setState(() {
-              branchId = branch.id;
-              step = scheduledFromHome ? 4 : 2;
-            }),
-            child: Row(
-              children: [
-                IconChip(
-                  Icon(
-                    Icons.storefront_outlined,
-                    size: 19,
-                    color: Theme.of(context).colorScheme.primary,
+        ...servingBranches.map(
+          (branch) => Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: NeuOption(
+              selected: branch.id == branchId,
+              padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+              onTap: () => setState(() {
+                branchId = branch.id;
+                step = scheduledFromHome ? 4 : 2;
+              }),
+              child: Row(
+                children: [
+                  IconChip(
+                    Icon(
+                      Icons.storefront_outlined,
+                      size: 19,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    branch.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      branch.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right_rounded),
-              ],
+                  const Icon(Icons.chevron_right_rounded),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      if (widget.branches.isEmpty)
-        FilledButton(
-          onPressed: () => setState(() => step = scheduledFromHome ? 4 : 2),
-          child: const Text('Continue'),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget dateStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -498,9 +538,15 @@ class _BookingScreenState extends State<BookingScreen> {
         ),
         child: CalendarDatePicker(
           initialDate: day,
-          firstDate: DateTime.now().add(const Duration(days: 1)),
+          firstDate: firstBookablePickupDate(),
           lastDate: DateTime.now().add(const Duration(days: 14)),
-          onDateChanged: (value) => setState(() => day = value),
+          onDateChanged: (value) => setState(() {
+            day = value;
+            final allowed = availablePickupWindows(value);
+            if (allowed.isNotEmpty && !allowed.contains(window)) {
+              window = allowed.first;
+            }
+          }),
         ),
       ),
       FilledButton(
@@ -510,40 +556,52 @@ class _BookingScreenState extends State<BookingScreen> {
     ],
   );
 
-  Widget timeStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const PageHeading(
-        'Pickup time',
-        'Select a convenient time window for collection.',
-      ),
-      ...sampleWindows.map(
-        (slot) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NeuOption(
-            selected: window == slot,
-            onTap: () => setState(() => window = slot),
-            child: Row(
-              children: [
-                Icon(
-                  window == slot
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_off,
-                ),
-                const SizedBox(width: 12),
-                Text(slot, style: const TextStyle(fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
+  Widget timeStep() {
+    final allowed = availablePickupWindows(day);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PageHeading(
+          'Pickup time',
+          'Select a convenient time window for collection.',
         ),
-      ),
-      const SizedBox(height: 10),
-      FilledButton(
-        onPressed: () => setState(() => step = 4),
-        child: const Text('Continue → Review'),
-      ),
-    ],
-  );
+        ...sampleWindows.map((slot) {
+          final enabled = allowed.contains(slot);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Opacity(
+              opacity: enabled ? 1.0 : 0.35,
+              child: NeuOption(
+                selected: enabled && window == slot,
+                onTap: enabled ? () => setState(() => window = slot) : null,
+                child: Row(
+                  children: [
+                    Icon(
+                      enabled && window == slot
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_off,
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      slot,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 10),
+        FilledButton(
+          onPressed: allowed.contains(window)
+              ? () => setState(() => step = 4)
+              : null,
+          child: const Text('Continue → Review'),
+        ),
+      ],
+    );
+  }
 
   Widget reviewStep() {
     final signedIn = widget.session != null;
@@ -570,10 +628,8 @@ class _BookingScreenState extends State<BookingScreen> {
               ),
               if (branchId != null)
                 _detail(
-                  'Branch',
-                  widget.branches
-                      .firstWhere((branch) => branch.id == branchId)
-                      .name,
+                  'Serving branch',
+                  '${[...servingBranches, ...widget.branches].firstWhere((branch) => branch.id == branchId).name} (Serving your area)',
                 ),
               _detail('Pickup date', '${day.day}/${day.month}/${day.year}'),
               _detail('Time slot', window),

@@ -1,21 +1,27 @@
 package com.vcleanlaundry
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.vcleanlaundry/location"
+    private val NOTIF_CHANNEL = "com.vcleanlaundry/notifications"
+    private val NOTIF_CHANNEL_ID = "vclean_updates"
     private val LOCATION_PERMISSION_REQUEST = 1001
 
     private var pendingResult: MethodChannel.Result? = null
@@ -30,6 +36,60 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NOTIF_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "initChannel" -> {
+                        ensureNotificationChannel()
+                        result.success(null)
+                    }
+                    "show" -> {
+                        val id = call.argument<Int>("id") ?: 0
+                        val title = call.argument<String>("title") ?: "Vclean Laundry"
+                        val body = call.argument<String>("body") ?: ""
+                        showForegroundNotification(id, title, body)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(NOTIF_CHANNEL_ID) == null) {
+                val channel = NotificationChannel(
+                    NOTIF_CHANNEL_ID,
+                    "Vclean Updates",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Order updates, pickup reminders, and offers."
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    private fun showForegroundNotification(id: Int, title: String, body: String) {
+        ensureNotificationChannel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(this, NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(0xFF5C2786.toInt())
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        manager.notify(id, notification)
     }
 
     private fun getCurrentLocation(result: MethodChannel.Result) {

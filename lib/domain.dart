@@ -70,15 +70,35 @@ class PickupDraft {
     if (!RegExp(r'^[1-9]\d{5}$').hasMatch(postalCode.trim())) {
       return 'Enter a valid six-digit postal code.';
     }
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(date.year, date.month, date.day);
-    if (!day.isAfter(today)) return 'Choose a pickup date after today.';
-    if (!sampleWindows.contains(window)) return 'Choose a pickup window.';
+    final allowed = availablePickupWindows(date, now);
+    if (allowed.isEmpty) return 'Choose an upcoming pickup date.';
+    if (!allowed.contains(window)) return 'Choose an available pickup window.';
     return null;
   }
 }
 
 const sampleWindows = ['9 AM – 12 PM', '12 PM – 3 PM', '3 PM – 6 PM'];
+
+List<String> availablePickupWindows(DateTime date, [DateTime? now]) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  final target = DateTime(date.year, date.month, date.day);
+  if (target.isBefore(today)) return const [];
+  if (target.isAfter(today)) return sampleWindows;
+  return [
+    if (current.hour < 9) sampleWindows[0],
+    if (current.hour < 12) sampleWindows[1],
+    if (current.hour < 15) sampleWindows[2],
+  ];
+}
+
+DateTime firstBookablePickupDate([DateTime? now]) {
+  final current = now ?? DateTime.now();
+  final today = DateTime(current.year, current.month, current.day);
+  return availablePickupWindows(today, current).isNotEmpty
+      ? today
+      : DateTime(today.year, today.month, today.day + 1);
+}
 
 class PreviewOrder {
   final String id;

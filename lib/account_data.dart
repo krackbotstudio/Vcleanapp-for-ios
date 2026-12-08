@@ -285,6 +285,25 @@ class AccountApi {
     return [];
   }
 
+  Future<void> registerPushToken(
+    String token,
+    String fcmToken, {
+    String platform = 'android',
+  }) async {
+    if (fcmToken.trim().isEmpty) return;
+    try {
+      await api.request(
+        '/me/push-token',
+        token: token,
+        body: {
+          'token': fcmToken.trim(),
+          'pushToken': fcmToken.trim(),
+          'platform': platform,
+        },
+      );
+    } catch (_) {}
+  }
+
   Future<List<CustomerOrder>> orders(String token) =>
       parse(api.request('/orders', token: token), (value) {
         if (value is! List) throw const FormatException();

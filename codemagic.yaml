@@ -16,7 +16,7 @@ workflows:
       - name: Apply the App Store signing profile
         script: xcode-project use-profiles
       - name: Build signed iOS archive
-        script: flutter build ipa --release --build-name=0.0.1 --build-number=1
+        script: flutter build ipa --release
     artifacts:
       - build/ios/ipa/*.ipa
       - build/ios/archive/Runner.xcarchive

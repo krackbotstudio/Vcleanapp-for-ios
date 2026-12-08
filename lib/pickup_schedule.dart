@@ -6,6 +6,7 @@ import 'domain.dart';
 class PickupSchedule extends StatelessWidget {
   final DateTime? date;
   final String? window;
+  final DateTime? now;
   final ValueChanged<DateTime> onDateChanged;
   final ValueChanged<String> onWindowChanged;
   final VoidCallback onContinue;
@@ -14,6 +15,7 @@ class PickupSchedule extends StatelessWidget {
     super.key,
     required this.date,
     required this.window,
+    this.now,
     required this.onDateChanged,
     required this.onWindowChanged,
     required this.onContinue,
@@ -21,13 +23,18 @@ class PickupSchedule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateUtils.dateOnly(DateTime.now());
-    final first = DateTime(now.year, now.month, now.day + 1);
+    final current = now ?? DateTime.now();
+    final today = DateUtils.dateOnly(current);
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final first = firstBookablePickupDate(current);
     final last = DateTime(first.year, first.month, first.day + 29);
     final selectedDate =
         date != null && !date!.isBefore(first) && !date!.isAfter(last)
         ? date
         : null;
+    final allowedWindows = selectedDate == null
+        ? const <String>[]
+        : availablePickupWindows(selectedDate, current);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final labels = MaterialLocalizations.of(context);
     final days = List.generate(
@@ -114,7 +121,9 @@ class PickupSchedule extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Text(
-                                index == 0
+                                DateUtils.isSameDay(day, today)
+                                    ? 'Today'
+                                    : DateUtils.isSameDay(day, tomorrow)
                                     ? 'Tomorrow'
                                     : const [
                                         'Mon',
@@ -190,29 +199,36 @@ class PickupSchedule extends StatelessWidget {
             runSpacing: 12,
             children: [
               for (var index = 0; index < sampleWindows.length; index++)
-                SizedBox(
-                  width: (constraints.maxWidth - 12) / 2,
-                  child: NeuOption(
-                    key: Key('pickup-window-$index'),
-                    selected:
-                        selectedDate != null && window == sampleWindows[index],
-                    radius: 18,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 14,
-                    ),
-                    onTap: selectedDate == null
-                        ? null
-                        : () => onWindowChanged(sampleWindows[index]),
-                    child: Text(
-                      sampleWindows[index],
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                Builder(
+                  builder: (context) {
+                    final slot = sampleWindows[index];
+                    final enabled =
+                        selectedDate != null && allowedWindows.contains(slot);
+                    return SizedBox(
+                      width: (constraints.maxWidth - 12) / 2,
+                      child: Opacity(
+                        opacity: selectedDate == null || enabled ? 1.0 : 0.35,
+                        child: NeuOption(
+                          key: Key('pickup-window-$index'),
+                          selected: enabled && window == slot,
+                          radius: 18,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 14,
+                          ),
+                          onTap: enabled ? () => onWindowChanged(slot) : null,
+                          child: Text(
+                            slot,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
             ],
           ),
@@ -220,7 +236,7 @@ class PickupSchedule extends StatelessWidget {
         const SizedBox(height: 24),
         FilledButton(
           key: const Key('home-continue'),
-          onPressed: selectedDate != null && sampleWindows.contains(window)
+          onPressed: selectedDate != null && allowedWindows.contains(window)
               ? onContinue
               : null,
           child: const Text('Continue'),

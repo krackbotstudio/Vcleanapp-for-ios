@@ -481,7 +481,12 @@ class _AddressEditorState extends State<AddressEditor> {
   }
 
   Future<void> requestArea() async {
-    if (busy || requested || !form.currentState!.validate()) return;
+    if (busy || requested) return;
+    final code = pincode.text.trim();
+    if (!RegExp(r'^[1-9]\d{5}$').hasMatch(code)) {
+      setState(() => error = 'Enter a valid six-digit pincode.');
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -489,7 +494,7 @@ class _AddressEditorState extends State<AddressEditor> {
     try {
       await widget.api.requestArea(
         widget.session.customer,
-        pincode.text.trim(),
+        code,
         line,
       );
       if (mounted) setState(() => requested = true);
@@ -643,17 +648,44 @@ class _AddressEditorState extends State<AddressEditor> {
             else if (checked)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  branches.isEmpty
-                      ? 'This area is not currently served.'
-                      : 'Served by ${branches.map((b) => b.name).join(', ')}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: branches.isEmpty
-                        ? const Color(0xFFD97706)
-                        : const Color(0xFF059669),
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      branches.isEmpty
+                          ? 'This area is not currently served.'
+                          : 'Served by ${branches.map((b) => b.name).join(', ')}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: branches.isEmpty
+                            ? const Color(0xFFD97706)
+                            : const Color(0xFF059669),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (branches.isEmpty) ...[
+                      const SizedBox(height: 10),
+                      if (requested)
+                        const Text(
+                          'Your request has been sent to Vclean.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF059669),
+                          ),
+                        )
+                      else
+                        OutlinedButton(
+                          key: const Key('request-area-button'),
+                          onPressed: busy ? null : requestArea,
+                          child: Text(
+                            busy
+                                ? 'Sending request…'
+                                : 'Request to serve my area',
+                          ),
+                        ),
+                    ],
+                  ],
                 ),
               ),
             const SizedBox(height: 12),
@@ -720,16 +752,6 @@ class _AddressEditorState extends State<AddressEditor> {
               ),
               child: const Text('Cancel'),
             ),
-            if (checked && branches.isEmpty) ...[
-              const SizedBox(height: 14),
-              if (requested)
-                const Text('Your request has been sent to Vclean.')
-              else
-                OutlinedButton(
-                  onPressed: busy ? null : requestArea,
-                  child: const Text('Request to serve my area'),
-                ),
-            ],
           ],
         ),
       ),

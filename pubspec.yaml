@@ -1,11 +1,13 @@
 name: vclean_laundry
 description: Vclean customer laundry mobile app.
 publish_to: none
-version: 0.0.1+1
+version: 0.0.1+5
 environment:
   sdk: '>=3.8.0 <4.0.0'
 dependencies:
   cupertino_icons: ^2.0.0
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -13,6 +15,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   font_awesome_flutter: ^11.0.0
   http: ^1.6.0
+  in_app_update: ^5.0.0
   shared_preferences: ^2.5.3
   video_player: ^2.14.1
 dev_dependencies:

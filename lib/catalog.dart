@@ -72,7 +72,10 @@ class CatalogItem {
   Uri? get imageUri {
     final raw = icon?.trim() ?? '';
     if (!raw.startsWith('/') && !raw.startsWith('https://')) return null;
-    final uri = Uri.tryParse(AppConfig.assetOrigin)?.resolve(raw);
+    final baseOrigin = raw.startsWith('/catalog-icons/')
+        ? 'https://bubblerapp.tectangle.com'
+        : AppConfig.assetOrigin;
+    final uri = Uri.tryParse(baseOrigin)?.resolve(raw);
     if (uri?.scheme != 'https' || uri!.host.isEmpty) return null;
     final api = Uri.tryParse(AppConfig.apiUrl);
     if (kIsWeb &&
