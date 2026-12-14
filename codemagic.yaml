@@ -9,14 +9,18 @@ workflows:
       flutter: 3.47.9
       xcode: 16.4
       cocoapods: default
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.vcleanlaundry
     scripts:
-      - name: Install Flutter packages
-        script: flutter pub get
+      - name: Initialize keychain and fetch or create App Store signing files
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "com.vcleanlaundry" \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
       - name: Apply the App Store signing profile
         script: xcode-project use-profiles
+      - name: Install Flutter packages
+        script: flutter pub get
       - name: Build signed iOS archive
         script: flutter build ipa --release --export-options-plist=/Users/builder/export_options.plist
     artifacts:
