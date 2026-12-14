@@ -3,9 +3,9 @@ workflows:
     name: Vclean iOS App Store artifact
     max_build_duration: 60
     instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: Vclean laundry
     environment:
-      integrations:
-        app_store_connect: Vclean laundry
       flutter: 3.47.9
       xcode: 16.4
       cocoapods: default
