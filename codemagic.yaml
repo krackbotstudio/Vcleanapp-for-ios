@@ -13,9 +13,11 @@ workflows:
       - name: Initialize keychain and fetch or create App Store signing files
         script: |
           keychain initialize
+          openssl genrsa -out /tmp/cert_key.pem 2048
           app-store-connect fetch-signing-files "com.vcleanlaundry" \
             --type IOS_APP_STORE \
-            --create
+            --create \
+            --certificate-key=@file:/tmp/cert_key.pem
           keychain add-certificates
       - name: Apply the App Store signing profile
         script: xcode-project use-profiles
