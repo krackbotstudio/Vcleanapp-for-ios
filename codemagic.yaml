@@ -7,7 +7,7 @@ workflows:
       app_store_connect: Vclean laundry
     environment:
       flutter: 3.47.9
-      xcode: 16.4
+      xcode: latest
       cocoapods: default
     scripts:
       - name: Initialize keychain and fetch or create App Store signing files
