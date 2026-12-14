@@ -33,7 +33,7 @@ void main() {
 
   AccountApi makeApi(List<Map<String, dynamic>> serving) {
     final client = MockClient((req) async {
-      if (req.url.path.endsWith('/branding/public/Vclean')) {
+      if (req.url.path.endsWith('/branding/public/vclean-laundry')) {
         return http.Response(
           jsonEncode({
             'brandId': AppConfig.brandId,

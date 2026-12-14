@@ -3,11 +3,11 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const upstream = 'https://apibubbler.krackbot.com';
-const brandCode = 'Vclean';
+const brandCode = 'vclean-laundry';
 const brandId = '87211d7b-1b57-417f-9762-4a5c4d42945a';
 const brandHeaders = {'X-Brand-Code':brandCode,'X-Brand-Id':brandId};
 const origins = new Set(['http://127.0.0.1:8780','http://localhost:8780','http://127.0.0.1:8766','http://localhost:8766','http://127.0.0.1:8080','http://localhost:8080']);
-const getPaths = new Set(['/api/branding/public/Vclean','/api/carousel/public','/api/items/price-list','/api/me','/api/orders','/api/addresses','/api/serviceability/branches','/api/notifications']);
+const getPaths = new Set(['/api/branding/public/vclean-laundry','/api/carousel/public','/api/items/price-list','/api/me','/api/orders','/api/addresses','/api/serviceability/branches','/api/notifications']);
 const postPaths = new Set(['/api/auth/customer/otp/request','/api/auth/customer/otp/verify','/api/addresses','/api/feedback/area-request','/api/orders']);
 const orderRead = /^\/api\/orders(?:\/[A-Za-z0-9_-]{1,128}(?:\/invoices|\/feedback\/eligibility)?)?$/;
 const orderFeedback = /^\/api\/orders\/[A-Za-z0-9_-]{1,128}\/feedback$/;

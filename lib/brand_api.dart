@@ -10,11 +10,11 @@ abstract class AppConfig {
   );
   static const defaultBrandSlug = String.fromEnvironment(
     'BRAND_SLUG',
-    defaultValue: 'Vclean',
+    defaultValue: 'vclean-laundry',
   );
   static const defaultBrandCode = String.fromEnvironment(
     'BRAND_CODE',
-    defaultValue: 'Vclean',
+    defaultValue: 'vclean-laundry',
   );
   static const defaultBrandId = String.fromEnvironment(
     'BRAND_ID',
